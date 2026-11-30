@@ -5,9 +5,11 @@
 #endif
 #include "../RustDeskIddDriver/ProfileValidation.h"
 #include <filesystem>
+#include <iosfwd>
 #include <string>
 
 namespace profiles {
+constexpr size_t MaxInteractiveModes = 10;
 constexpr CtlDisplayProfile DefaultHeader{IDD_PROFILE_VERSION, 0, {}, IDD_PROFILE_ENABLED};
 struct File {
     CtlDisplayProfile header = DefaultHeader;
@@ -16,6 +18,7 @@ struct File {
 };
 
 UINT Number(const std::string& text);
+std::vector<CtlDisplayMode> ReadInteractiveModes(std::istream& input);
 CtlMonitorIdentity LoadIdentity(const std::filesystem::path& path);
 File Load(const std::filesystem::path& path);
 void ValidateTimings(const File& file);

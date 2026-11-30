@@ -25,8 +25,6 @@
 #pragma comment(lib, "Setupapi.lib")
 #pragma comment(lib, "Newdev.lib")
 
-#define MAX_MONITOR_MODES 10
-
 typedef struct {
     SessionMonitor monitors[IDD_MAX_CONNECTORS];
     UINT count;
@@ -246,41 +244,7 @@ int __cdecl wmain(int argc, wchar_t* argv[])
             const SessionMonitor* monitor = FindSessionMonitor(&session, connector);
             if (monitor) {
                 printf("\nUpdating monitor modes on connector %u.\n", connector);
-                printf("Please add at lease one monitor mode, format: width, height, refresh frequency.\nThe max number of modes is %d.\nPress e to end input.\n", MAX_MONITOR_MODES);
-
-                int input_ok = 0;
-                int k = 0;
-                MonitorMode modes[MAX_MONITOR_MODES] = { {0, 0, 0}, };
-                while (1) {
-                    char input[100];
-                    if (fgets(input, sizeof(input), stdin) != NULL) {
-                        if (input[0] == 'e') {
-                            input_ok = 1;
-                            break;
-                        }
-                        else {
-                            sscanf_s(input, "%d,%d,%d", &modes[k].width, &modes[k].height, &modes[k].sync);
-                        }
-                    }
-                    else {
-                        fprintf(stderr, "Something is wrong while tring to read the input. Please try again\n");
-                        break;
-                    }
-                    ++k;
-                    if (k == sizeof(modes) / sizeof(modes[0])) {
-                        input_ok = 1;
-                        break;
-                    }
-                }
-
-                if (input_ok == 1) {
-                    if (k == 0) {
-                        fprintf(stderr, "No monitor modes are added, skip.\n");
-                    }
-                    else {
-                        UpdateProfileModes(monitor, k, modes);
-                    }
-                }
+                UpdateProfileModes(monitor);
             } else {
                 fprintf(stderr, "Connector %u is not in this session.\n", connector);
             }

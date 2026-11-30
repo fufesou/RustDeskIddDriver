@@ -6,9 +6,10 @@ namespace profiles {
 constexpr DWORD ProfileReadyTimeoutMs = 25000;
 constexpr DWORD ProfilePollMs = 250;
 
+enum class RequestStage { Open, Reopen, Submit };
 struct RequestResult {
     DWORD error;
-    bool opening;
+    RequestStage stage;
 };
 
 inline bool InterfaceWasRemoved(DWORD error)
@@ -21,7 +22,8 @@ inline bool InterfaceWasRemoved(DWORD error)
 inline bool WaitingForDevice(RequestResult result)
 {
     if (result.error == ERROR_NOT_READY) return true;
-    if (!result.opening) return false;
+    if (result.stage == RequestStage::Submit) return false;
+    if (result.error == ERROR_NOT_FOUND) return result.stage == RequestStage::Reopen;
     return result.error == ERROR_NO_MORE_ITEMS || InterfaceWasRemoved(result.error);
 }
 

@@ -1,9 +1,12 @@
 // Offline driver contracts. Build with the Windows SDK and WDK via run-driver-tests.ps1.
 #include "../RustDeskIddDriver/Driver.h"
 #include "../RustDeskIddApp/ProfileFile.h"
+#include "../RustDeskIddApp/ProfileReady.h"
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <sstream>
+#include <stdexcept>
 
 using namespace display;
 void CheckDriverDevice();
@@ -64,6 +67,42 @@ static void CheckProfiles() {
     assert(Decode(Packet(IDD_PROFILE_ENABLED, {{1, 1, 1, 0}}), second) == STATUS_INVALID_PARAMETER);
     assert(Decode(Packet(IDD_PROFILE_ENABLED, {{1, 1, 1, 1}, {1, 1, 2, 2}}), second) == STATUS_INVALID_PARAMETER);
     assert(NT_SUCCESS(Decode(Packet(0, {}), second)));
+}
+
+static void CheckInteractiveModes() {
+    const auto rejects = [](std::istream& stream) {
+        try { profiles::ReadInteractiveModes(stream); }
+        catch (const std::runtime_error&) { return true; }
+        return false;
+    };
+    std::istringstream input("1280,720,60\n");
+    assert(rejects(input) && input.eof());
+    input.str("1920, 1080, 60000/1001\r\n1280,720,60\ne\n");
+    assert(SameModes(profiles::ReadInteractiveModes(input), {{1920,1080,60000,1001}, {1280,720,60,1}}));
+    input.str("1280,720,60\ne\n");
+    input.setstate(std::ios::eofbit | std::ios::badbit);
+    assert(rejects(input) && input.bad());
+    for (const char* tail : {"1920,1080,59.94\ne\n", "1920,1080,60junk\ne\n",
+                             "1920,1080,60/0\ne\n", "extra\ne\n"}) {
+        std::istringstream invalid(std::string("1280,720,60\n") + tail);
+        assert(rejects(invalid));
+        assert(invalid.peek() == std::char_traits<char>::eof());
+    }
+}
+
+static void CheckAdapterRetry() {
+    using profiles::RequestResult;
+    using profiles::RequestStage;
+    const std::array<RequestResult, 3> attempts{{{ERROR_NOT_READY, RequestStage::Submit},
+        {ERROR_NOT_FOUND, RequestStage::Reopen}, {ERROR_SUCCESS, RequestStage::Submit}}};
+    size_t next = 0;
+    ULONGLONG elapsed = 0;
+    const auto result = profiles::RequestWhenReady([&] { return attempts.at(next++); },
+        [&] { return elapsed; }, [&](DWORD ms) { elapsed += ms; });
+    assert(result.error == ERROR_SUCCESS && next == attempts.size());
+    assert(elapsed == 2 * profiles::ProfilePollMs);
+    assert(!profiles::WaitingForDevice({ERROR_NOT_FOUND, RequestStage::Open}));
+    assert(!profiles::WaitingForDevice({ERROR_NOT_FOUND, RequestStage::Submit}));
 }
 
 static void CheckRenderLimits() {
@@ -240,7 +279,7 @@ static void CheckHdrMetadata() {
 #endif
 
 int main() {
-    for (auto check : {CheckProfiles, CheckPreferredEdid,
+    for (auto check : {CheckProfiles, CheckInteractiveModes, CheckAdapterRetry, CheckPreferredEdid,
                        CheckRenderLimits, CheckCursorSetup, CheckCursor,
 #if IDDCX_VERSION_MINOR >= 10
                        CheckVersionGate, CheckHdrMetadata,

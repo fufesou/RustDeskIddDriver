@@ -46,6 +46,7 @@ static IoResult Send(HANDLE device, const DriverRequest& request, IoBuffer outpu
 
 template<class Operation> DWORD WithAdapter(const wchar_t* wanted, bool wait, Operation run)
 {
+    using profiles::RequestStage;
     std::wstring selected;
     DWORD used{};
     const auto attempt = [&]() -> profiles::RequestResult {
@@ -53,7 +54,8 @@ template<class Operation> DWORD WithAdapter(const wchar_t* wanted, bool wait, Op
         try {
             device = profiles::OpenAdapter(selected.empty() ? wanted : selected.c_str());
         } catch (const std::system_error& error) {
-            const profiles::RequestResult failed{static_cast<DWORD>(error.code().value()), true};
+            const profiles::RequestResult failed{static_cast<DWORD>(error.code().value()),
+                selected.empty() ? RequestStage::Open : RequestStage::Reopen};
             if (profiles::WaitingForDevice(failed)) return failed;
             throw;
         }
@@ -61,14 +63,15 @@ template<class Operation> DWORD WithAdapter(const wchar_t* wanted, bool wait, Op
         selected = std::move(device.id);
         const auto result = run(device.handle.Get(), selected);
         used = result.used;
-        return {result.error, false};
+        return {result.error, RequestStage::Submit};
     };
     const auto result = wait ? profiles::RequestWhenReady(attempt, GetTickCount64, Sleep) : attempt();
     if (result.error) {
-        std::string operation = result.opening ? "Open display interface" : "Display driver request";
-        if (!result.opening && result.error == static_cast<DWORD>(ERROR_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED))
+        const bool submitted = result.stage == RequestStage::Submit;
+        std::string operation = submitted ? "Display driver request" : "Open display interface";
+        if (submitted && result.error == static_cast<DWORD>(ERROR_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED))
             operation = "No configured target mode fits the render GPU texture dimensions";
-        if (!result.opening && result.error == ERROR_ALREADY_EXISTS)
+        if (submitted && result.error == ERROR_ALREADY_EXISTS)
             operation = "Connector or monitor ID is already in use on the virtual display driver";
         throw std::system_error(result.error, std::system_category(), operation + " (Win32 " + std::to_string(result.error) + ")");
     }
@@ -250,14 +253,15 @@ extern "C" DWORD DisconnectProfile(const SessionMonitor* monitor)
     }
 }
 
-extern "C" BOOL UpdateProfileModes(const SessionMonitor* monitor, UINT count, const MonitorMode* modes)
+extern "C" BOOL UpdateProfileModes(const SessionMonitor* monitor)
 {
     try {
+        std::cout << "Enter WIDTH,HEIGHT,HZ, for example 1920,1080,60 or 1920,1080,60000/1001.\n"
+                  << "Enter e to finish or enter " << profiles::MaxInteractiveModes << " modes.\n";
         profiles::File file;
         file.header.ConnectorIndex = monitor->Display.ConnectorIndex;
         file.header.ContainerId = monitor->Display.ContainerId;
-        for (UINT i = 0; i < count; ++i)
-            file.modes.push_back({modes[i].width, modes[i].height, modes[i].sync, 1});
+        file.modes = profiles::ReadInteractiveModes(std::cin);
         auto packet = profiles::Packet(file, &monitor->AttachmentId);
         Control({IOCTL_IDD_SESSION_MODES, {packet.data(), static_cast<DWORD>(packet.size())}, monitor->AdapterId});
         return TRUE;

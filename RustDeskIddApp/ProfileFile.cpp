@@ -24,22 +24,53 @@ UINT Number(const std::string& text)
     return value;
 }
 
-static CtlDisplayMode ParseMode(const std::string& value)
-{
-    const auto x = value.find('x');
-    const auto at = value.find('@');
-    if (x == value.npos || at == value.npos || x >= at)
-        throw runtime_error("Expected WIDTHxHEIGHT@NUMERATOR[/DENOMINATOR]");
-    const auto rate = value.substr(at + 1);
-    const auto slash = rate.find('/');
-    return {Number(value.substr(0, x)), Number(value.substr(x + 1, at - x - 1)),
-            Number(rate.substr(0, slash)), slash == rate.npos ? 1 : Number(rate.substr(slash + 1))};
-}
-
 static std::string Trim(const std::string& value)
 {
     const auto first = value.find_first_not_of(" \t\r");
     return first == value.npos ? "" : value.substr(first, value.find_last_not_of(" \t\r") - first + 1);
+}
+
+static CtlDisplayMode ParseMode(const std::string& value, char sizeSeparator = 'x', char rateSeparator = '@')
+{
+    const auto widthEnd = value.find(sizeSeparator);
+    const auto heightEnd = value.rfind(rateSeparator);
+    if (widthEnd == value.npos || heightEnd == value.npos || widthEnd >= heightEnd)
+        throw runtime_error(std::string("Expected WIDTH") + sizeSeparator + "HEIGHT" +
+                            rateSeparator + "NUMERATOR[/DENOMINATOR]");
+    const auto rate = Trim(value.substr(heightEnd + 1));
+    const auto slash = rate.find('/');
+    return {Number(Trim(value.substr(0, widthEnd))),
+            Number(Trim(value.substr(widthEnd + 1, heightEnd - widthEnd - 1))),
+            Number(rate.substr(0, slash)), slash == rate.npos ? 1 : Number(rate.substr(slash + 1))};
+}
+
+static void ValidateModeList(std::vector<CtlDisplayMode>& modes, bool requireTexture)
+{
+    const auto status = display::ValidateModes(modes, requireTexture);
+    if (status == display::ModeListStatus::TextureTooLarge)
+        throw runtime_error("Display width and height must each fit the D3D11 texture limit of " +
+                            std::to_string(D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION) + " pixels");
+    if (status != display::ModeListStatus::Valid) throw runtime_error("Invalid, duplicate or missing display mode");
+}
+
+std::vector<CtlDisplayMode> ReadInteractiveModes(std::istream& input)
+{
+    // After Ctrl+Z, the Windows console can supply input on the next menu command.
+    if (input.eof() && !input.bad()) input.clear();
+
+    // Consume the whole entry before parsing so a rejected line leaves no input for the next command.
+    std::vector<std::string> lines;
+    std::string line;
+    while (lines.size() < MaxInteractiveModes) {
+        if (!std::getline(input, line)) throw runtime_error("Mode input ended before the list was complete");
+        line = Trim(line);
+        if (line == "e") break;
+        lines.push_back(std::move(line));
+    }
+    std::vector<CtlDisplayMode> modes;
+    for (const auto& value : lines) modes.push_back(ParseMode(value, ',', ','));
+    ValidateModeList(modes, true);
+    return modes;
 }
 
 static GUID ParseGuid(const std::string& value)
@@ -139,12 +170,7 @@ File Load(const fs::path& path)
     auto file = ParseSettings(fields);
     file.modes = std::move(modes);
     const bool enabled = (file.header.Flags & IDD_PROFILE_ENABLED) != 0;
-    if (!enabled && file.modes.empty()) return file;
-    const auto status = display::ValidateModes(file.modes, enabled);
-    if (status == display::ModeListStatus::TextureTooLarge)
-        throw runtime_error("Display width and height must each fit the D3D11 texture limit of " +
-                            std::to_string(D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION) + " pixels");
-    if (status != display::ModeListStatus::Valid) throw runtime_error("Invalid, duplicate or missing display mode");
+    if (enabled || !file.modes.empty()) ValidateModeList(file.modes, enabled);
     return file;
 }
 

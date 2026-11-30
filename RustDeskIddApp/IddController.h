@@ -54,13 +54,7 @@ BOOL DeviceCreateWithLifetime(const SW_DEVICE_LIFETIME* lifetime, SoftwareDevice
 // After a successful close, instanceId identifies the removed device or is empty if none was present.
 BOOL DeviceClose(SoftwareDevice* device);
 
-typedef struct _MonitorMode {
-    DWORD width;
-    DWORD height;
-    // Sync affects frequency.
-    DWORD sync;
-} MonitorMode;
-BOOL UpdateProfileModes(const SessionMonitor* monitor, UINT count, const MonitorMode* modes);
+BOOL UpdateProfileModes(const SessionMonitor* monitor);
 
 /**
  * @brief Get last error message.
