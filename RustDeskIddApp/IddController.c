@@ -192,6 +192,7 @@ BOOL DeviceCreateWithLifetime(const SW_DEVICE_LIFETIME* lifetime, SoftwareDevice
         SetLastMsg("Software device is already open");
         return FALSE;
     }
+    device->instanceId[0] = L'\0';
     DeviceCreation* creation = (DeviceCreation*)calloc(1, sizeof(*creation));
     if (!creation) {
         SetLastMsg("Allocate software device creation context failed");
@@ -204,31 +205,34 @@ BOOL DeviceCreateWithLifetime(const SW_DEVICE_LIFETIME* lifetime, SoftwareDevice
         return FALSE;
     }
     creation->references = 1;
-    HRESULT hr = CreateSoftwareDevice(device, creation);
+    SoftwareDevice opened = {0};
+    HRESULT hr = CreateSoftwareDevice(&opened, creation);
     ReleaseCreation(creation);
-    if (SUCCEEDED(hr) && lifetime) hr = SwDeviceSetLifetime(device->handle, *lifetime);
-    if (SUCCEEDED(hr)) return TRUE;
+    if (SUCCEEDED(hr) && lifetime) hr = SwDeviceSetLifetime(opened.handle, *lifetime);
+    if (SUCCEEDED(hr)) {
+        *device = opened;
+        return TRUE;
+    }
     SetLastMsg("Open software device or set its lifetime failed (HRESULT 0x%08lx)", hr);
-    if (device->handle) SwDeviceClose(device->handle);
-    device->handle = NULL;
+    if (opened.handle) SwDeviceClose(opened.handle);
     return FALSE;
 }
 
 BOOL DeviceClose(SoftwareDevice* device)
 {
+    const SW_DEVICE_LIFETIME handleLifetime = SWDeviceLifetimeHandle;
     if (!device->handle) {
+        device->instanceId[0] = L'\0';
         BOOL present;
         if (!FindSoftwareDevice(&present)) return FALSE;
-        if (!present) {
-            device->instanceId[0] = L'\0';
-            return TRUE;
+        if (!present) return TRUE;
+        if (!DeviceCreateWithLifetime(&handleLifetime, device)) return FALSE;
+    } else {
+        HRESULT hr = SwDeviceSetLifetime(device->handle, handleLifetime);
+        if (FAILED(hr)) {
+            SetLastMsg("Set software device lifetime for removal failed (HRESULT 0x%08lx)", hr);
+            return FALSE;
         }
-        if (!DeviceCreateWithLifetime(NULL, device)) return FALSE;
-    }
-    HRESULT hr = SwDeviceSetLifetime(device->handle, SWDeviceLifetimeHandle);
-    if (FAILED(hr)) {
-        SetLastMsg("Set software device lifetime for removal failed (HRESULT 0x%08lx)", hr);
-        return FALSE;
     }
     SwDeviceClose(device->handle);
     device->handle = NULL;

@@ -12,6 +12,8 @@ Windows 10 version 1903 (build 18362) or later. SDR works with IddCx 1.4. HDR re
 2. For a test-signed package, use a Windows driver test machine configured to load drivers signed by the supplied test certificate.
 3. Run `RustDeskIddApp.exe` as administrator. Press `c` to create the software device and `i` to install or update its driver. Keep the controller open while using a handle-lifetime device. If installation reports `0xe0000247`, check the device-install section in `%SystemRoot%\inf\setupapi.dev.log` for the signing or staging error.
 
+Use the controller and driver from the same package. If an earlier development build left a persistent software device, press `d` in that build's controller to remove it before switching to this package.
+
 ## Demo
 
 If all are going right, you can see RustDeskIddDriver in your device manager.

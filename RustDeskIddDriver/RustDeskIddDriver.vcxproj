@@ -181,7 +181,7 @@
   <!-- Modern 64-bit builds target IddCx 1.10 with a 1.4 runtime floor.
        The SDK/WDK on older build hosts can be selected with /p:IDDCX_VERSION_MINOR=4. -->
   <PropertyGroup>
-    <IDDCX_VERSION_MINOR Condition="'$(Platform)' == 'x64' or '$(Platform)' == 'ARM64'">10</IDDCX_VERSION_MINOR>
+    <IDDCX_VERSION_MINOR Condition="'$(IDDCX_VERSION_MINOR)' == '' and ('$(Platform)' == 'x64' or '$(Platform)' == 'ARM64')">10</IDDCX_VERSION_MINOR>
     <IDDCX_VERSION_MINOR Condition="'$(IDDCX_VERSION_MINOR)' == ''">4</IDDCX_VERSION_MINOR>
     <IDDCX_MINIMUM_VERSION_REQUIRED>4</IDDCX_MINIMUM_VERSION_REQUIRED>
   </PropertyGroup>

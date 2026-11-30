@@ -109,6 +109,13 @@ class DisplayProfileTests(unittest.TestCase):
                 self.assertIn("adapter instance", result.stderr)
                 self.assertNotIn("Retrying in SDR", result.stderr)
 
+    def test_adapter_requires_an_instance_id(self):
+        for option in (("--adapter",), ("--adapter", "")):
+            with self.subTest(option=option):
+                result = self.command("profile", "apply", self.profile, *option)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--adapter requires a device instance ID", result.stderr)
+
     def test_modes_requires_profile_connector(self):
         self.profile.write_text("id={C26C0A51-A356-4D96-ACD5-DD624A0A2BE9}\n",
                                 encoding="utf-8")

@@ -229,7 +229,8 @@ bool CtaTiming::Prepare(const DetailedRaster* vga)
         basePreferred = vga->PixelRate() % ClockUnitHz == 0;
         return true;
     }
-    if (!PreferredRaster(mode, raster)) return false;
+    if (!mode.Width || !mode.Height || mode.Width > DisplayIdMaxActive ||
+        mode.Height > DisplayIdMaxActive || !mode.Numerator || !mode.Denominator) return false;
     const bool baseSize = mode.Width <= DtdMaxActive && mode.Height <= DtdMaxActive;
     basePreferred = baseSize && FitClock(mode, raster, BaseClock);
     if (!basePreferred) {

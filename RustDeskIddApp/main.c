@@ -129,12 +129,15 @@ int prompt_input()
 int __cdecl wmain(int argc, wchar_t* argv[])
 {
     const wchar_t* adapter = NULL;
-    if (argc >= 3 && wcscmp(argv[argc - 2], L"--adapter") == 0 && argv[argc - 1][0]) {
-        adapter = argv[argc - 1];
-        argc -= 2;
-    } else if (argc > 1 && wcscmp(argv[argc - 1], L"--adapter") == 0) {
+    const BOOL hasAdapterOption = argc >= 3 && wcscmp(argv[argc - 2], L"--adapter") == 0;
+    if ((argc > 1 && wcscmp(argv[argc - 1], L"--adapter") == 0) ||
+        (hasAdapterOption && !argv[argc - 1][0])) {
         fputs("--adapter requires a device instance ID. Use adapter list to find it.\n", stderr);
         return EXIT_FAILURE;
+    }
+    if (hasAdapterOption) {
+        adapter = argv[argc - 1];
+        argc -= 2;
     }
     if (argc > 1) return RunDisplayCommand(argc, argv, adapter);
     SoftwareDevice device = {0};

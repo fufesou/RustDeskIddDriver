@@ -223,6 +223,19 @@ void CheckSessionOwner() {
     assert(NT_SUCCESS(disconnect()) && !fx.monitor.instance);
 }
 
+void CheckOutputQuerySizes() {
+    Framework fx;
+    TestDevice device(fx);
+    CtlNamedCursorQuery query{};
+    for (ULONG code : {IOCTL_IDD_QUERY_COLOR, IOCTL_IDD_QUERY_CURSOR}) {
+        const size_t minimum = code == IOCTL_IDD_QUERY_COLOR ? sizeof(UINT) : sizeof(CtlCursorQuery);
+        for (size_t bytes = 1; bytes < minimum; ++bytes)
+            assert(device.Control(code, {&query, bytes}, device.out) == STATUS_BUFFER_TOO_SMALL);
+        assert(device.Control(code, {&query, minimum}, device.out) == STATUS_NOT_FOUND);
+        assert(device.Control(code, {&query, minimum + 1}, device.out) == STATUS_INVALID_PARAMETER);
+    }
+}
+
 static void CheckAdapterSelection() {
     const auto select = [](const wchar_t* wanted, std::initializer_list<const wchar_t*> ids) {
         return profiles::SelectAdapter(wanted, [&](auto visit) {
@@ -247,6 +260,7 @@ static void CheckAdapterSelection() {
 
 void CheckDriverDevice() {
     CheckSessionOwner();
+    CheckOutputQuerySizes();
     for (UINT preferred : {0u, 8192u})
         for (UINT busy : {0u, 8192u, 16384u}) CheckReplacementRollback(preferred, busy);
     CheckWideOnlyRollback(false);

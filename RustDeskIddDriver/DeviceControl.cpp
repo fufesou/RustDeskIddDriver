@@ -112,19 +112,19 @@ NTSTATUS Device::ReadConnector(InputBuffer input, OutputBuffer& output) const
 
 NTSTATUS Device::ReadOutput(ULONG code, InputBuffer input, OutputBuffer& output)
 {
-    const auto index = Input<UINT>(input);
-    if (!index || *index >= IDD_MAX_CONNECTORS) return STATUS_INVALID_PARAMETER;
-    const auto& slot = slots[*index];
-    const auto handle = slot.handle;
     const bool color = code == IOCTL_IDD_QUERY_COLOR;
     const bool named = input.bytes == (color ? sizeof(CtlColorQuery) : sizeof(CtlNamedCursorQuery));
     const size_t connectorBytes = color ? sizeof(UINT) : sizeof(CtlCursorQuery);
     if (!named && input.bytes != connectorBytes)
         return input.bytes < connectorBytes ? STATUS_BUFFER_TOO_SMALL : STATUS_INVALID_PARAMETER;
+    const auto index = Input<UINT>(input);
+    if (!index || *index >= IDD_MAX_CONNECTORS) return STATUS_INVALID_PARAMETER;
     if (named) {
         const NTSTATUS status = MatchMonitor(*Input<CtlMonitorIdentity>(input));
         if (!NT_SUCCESS(status)) return status;
     }
+    const auto& slot = slots[*index];
+    const auto handle = slot.handle;
     if (!handle) return STATUS_NOT_FOUND;
     if (color) return GetMonitor(handle).color.Read(output, named ? &slot.target : nullptr);
     // Buffered I/O may alias input and output.

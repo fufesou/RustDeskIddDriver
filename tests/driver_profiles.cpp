@@ -270,6 +270,17 @@ static void CheckHdrMetadata() {
             assert(NT_SUCCESS(color.SetDefault(input)) && read().Generation == capture.Generation);
         }
     }
+    const auto previous = read();
+    hdr.MaxContentLightLevel = 3000;
+    assert(NT_SUCCESS(color.SetDefault(input)));
+    frame.Hdr10FrameMetaData.Type = IDDCX_HDR10_FRAME_METADATA_TYPE_UNCHANGED;
+    color.Frame(frame);
+    const auto unchanged = read();
+    assert(unchanged.Generation == previous.Generation);
+    assert(!memcmp(unchanged.Color.Hdr10Metadata, previous.Color.Hdr10Metadata, sizeof(hdr)));
+    frame.Hdr10FrameMetaData.Type = IDDCX_HDR10_FRAME_METADATA_TYPE_DEFAULT;
+    color.Frame(frame);
+    assert(!memcmp(read().Color.Hdr10Metadata, &hdr, sizeof(hdr)));
     frame.ValidFlags = IDDCX_METADATA2_VALID_FLAGS_NONE;
     color.Frame(frame);
     assert(!read().Color.HasHdr10Metadata);

@@ -207,7 +207,7 @@ profiles::File InteractiveProfile(const std::wstring& adapter, UINT connector)
     const auto path = std::filesystem::path(owned.get()) / L"RustDeskIddApp" / profiles::ConnectorFile(adapter, connector);
     std::filesystem::create_directories(path.parent_path());
     if (!std::filesystem::exists(path)) profiles::Create(path, connector);
-    std::cout << "Display profile: " << path.u8string() << "\n";
+    commands::PrintProfilePath(path);
     auto file = profiles::Load(path);
     if (file.header.ConnectorIndex != connector) throw std::runtime_error("Profile connector does not match its slot");
     if (!(file.header.Flags & IDD_PROFILE_ENABLED)) throw std::runtime_error("Profile is disabled");
