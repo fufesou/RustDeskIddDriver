@@ -21,7 +21,7 @@ namespace {
 struct Framework {
     AdapterContext adapter{TRUE, STATUS_SUCCESS};
     DeviceContext deviceContext{};
-    MonitorContext monitor{};
+    MonitorContext monitor{}, secondMonitor{};
     DescriptorDirectory directory;
     DriverContext driver{&directory};
     WDF_DRIVER_GLOBALS globals{reinterpret_cast<WDFDRIVER>(&driver)};
@@ -32,7 +32,7 @@ struct Framework {
     std::shared_ptr<const Modes> arrivalModes;
     Framework();
     ~Framework() {
-        assert(!monitor.instance);
+        assert(!monitor.instance && !secondMonitor.instance);
         WdfDriverGlobals = nullptr;
         WdfFunctions = nullptr;
         IddDriverGlobals = nullptr;
@@ -47,9 +47,11 @@ struct Framework {
         return STATUS_SUCCESS;
     }
     static NTSTATUS NTAPI Create(PIDD_DRIVER_GLOBALS id, IDDCX_ADAPTER, const IDARG_IN_MONITORCREATE* in, IDARG_OUT_MONITORCREATE* out) {
-        auto& monitor = Get(id).monitor;
-        assert(in->pMonitorInfo->ConnectorIndex == 0 && !monitor.instance);
-        out->MonitorObject = reinterpret_cast<IDDCX_MONITOR>(&monitor);
+        auto& fx = Get(id);
+        MonitorContext* const monitors[] = {&fx.monitor, &fx.secondMonitor};
+        const UINT index = in->pMonitorInfo->ConnectorIndex;
+        assert(index < ARRAYSIZE(monitors) && !monitors[index]->instance);
+        out->MonitorObject = reinterpret_cast<IDDCX_MONITOR>(monitors[index]);
         return STATUS_SUCCESS;
     }
     static NTSTATUS NTAPI Arrive(PIDD_DRIVER_GLOBALS id, IDDCX_MONITOR monitor, IDARG_OUT_MONITORARRIVAL* out) {
@@ -118,8 +120,10 @@ struct TestDevice : Device {
     OutputBuffer out{};
     explicit TestDevice(Framework& fx, UINT preferred = 0) : Device(reinterpret_cast<WDFDEVICE>(&fx.deviceContext), TestRenderLimit) {
         assert(IddMinimumVersionRequired == 4 && NT_SUCCESS(InitAdapter()));
-        LUID gpu{preferred};
-        assert(NT_SUCCESS(Control(IOCTL_IDD_SET_RENDER_ADAPTER, {&gpu, sizeof(gpu)}, out)));
+        assert(NT_SUCCESS(SelectGpu({preferred})));
+    }
+    NTSTATUS SelectGpu(LUID gpu) {
+        return Control(IOCTL_IDD_SET_RENDER_ADAPTER, {&gpu, sizeof(gpu)}, out);
     }
 };
 
@@ -160,6 +164,31 @@ void CheckWideOnlyRollback(bool busy) {
     fx.rejectArrival = true;
     const NTSTATUS expected = busy ? STATUS_DEVICE_BUSY : STATUS_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED;
     assert(replacement.Send(device, IOCTL_IDD_APPLY_PROFILE) == expected && !fx.monitor.instance);
+}
+
+void CheckRejectedGpuChange() {
+    Framework fx;
+    TestDevice device(fx);
+    Packet first(1), second(2);
+    second.header.Profile.ConnectorIndex = 1;
+    second.header.Profile.ContainerId = {43};
+    second.header.Profile.ModeCount = 1;
+    second.modes[0] = {3840,2160,60,1};
+    assert(NT_SUCCESS(first.Send(device, IOCTL_IDD_APPLY_PROFILE)));
+    assert(NT_SUCCESS(second.Send(device, IOCTL_IDD_APPLY_PROFILE)));
+    const LUID preferred{8192}, smaller{MinimumTextureDimension};
+    assert(NT_SUCCESS(device.SelectGpu(preferred)));
+    const Monitor& monitor = *fx.monitor.instance;
+    const auto rollbackAdapters = [&](LUID gpu) { return monitor.PrepareReplacement(monitor.RequestedTargets(), gpu).previous.adapters; };
+    assert(rollbackAdapters(preferred).empty());
+    assert(device.SelectGpu(smaller) == STATUS_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED);
+    assert(monitor.QueryTargets().limit == preferred.LowPart);
+    assert(rollbackAdapters(preferred).empty());
+    assert(NT_SUCCESS(second.Disabled().Send(device, IOCTL_IDD_APPLY_PROFILE)));
+    assert(NT_SUCCESS(device.SelectGpu(smaller)));
+    const auto retained = rollbackAdapters(smaller);
+    assert(retained.size() == 1 && SameAdapter(retained.front(), preferred));
+    assert(NT_SUCCESS(first.Disabled().Send(device, IOCTL_IDD_APPLY_PROFILE)));
 }
 
 void CheckGpuChangeDuringQuery() {
@@ -265,6 +294,7 @@ void CheckDriverDevice() {
         for (UINT busy : {0u, 8192u, 16384u}) CheckReplacementRollback(preferred, busy);
     CheckWideOnlyRollback(false);
     CheckWideOnlyRollback(true);
+    CheckRejectedGpuChange();
     CheckGpuChangeDuringQuery();
     CheckAdapterSelection();
 }

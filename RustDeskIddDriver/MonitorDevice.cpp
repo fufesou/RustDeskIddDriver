@@ -175,13 +175,14 @@ NTSTATUS Device::SetGpu(LUID luid)
     UINT limit{};
     NTSTATUS status = probeLimit(luid, limit);
     if (!NT_SUCCESS(status)) return status;
-    for (const auto& slot : slots) {
-        if (!slot.handle) continue;
-        auto& monitor = GetMonitor(slot.handle);
-        if (!monitor.RequestedTargets().Fits(limit)) return STATUS_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED;
-        // The outgoing preference may have published modes before Windows assigned a swap chain.
-        monitor.RetainRenderPreference(preferredGpu);
-    }
+    for (const auto& slot : slots)
+        if (slot.handle && !GetMonitor(slot.handle).RequestedTargets().Fits(limit))
+            return STATUS_GRAPHICS_VIDPN_MODALITY_NOT_SUPPORTED;
+
+    // The old preference can determine published modes before Windows assigns a swap chain.
+    // Saving it for rollback can allocate, so finish this step before changing any limits.
+    for (const auto& slot : slots)
+        if (slot.handle) GetMonitor(slot.handle).RetainRenderPreference(preferredGpu);
     bool changed = false;
     for (const auto& slot : slots)
         if (slot.handle && GetMonitor(slot.handle).PrepareRenderLimit(limit)) changed = true;
