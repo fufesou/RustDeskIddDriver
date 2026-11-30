@@ -2,7 +2,9 @@
 
 RustDeskIddDriver creates up to ten virtual monitors per adapter on Windows. Each connector can have its own persistent identity, preferred mode, rational refresh rates, generated EDID, HDR setting and hardware cursor setting. The controller can also suggest a render GPU for the adapter. [Controller commands](RustDeskIddApp/README.md) · [Control interface](RustDeskIddDriver/DisplayProfile.h)
 
-Use the controller shipped with this driver. To migrate an external controller, replace the pre-release `IOCTL_CHANGER_IDD_*` monitor requests from `Public.h` with the profile IOCTLs in `DisplayProfile.h`. For software-device creation and removal, `DeviceCreateWithLifetime` and `DeviceClose` now take a `SoftwareDevice*` as declared in [IddController.h](RustDeskIddApp/IddController.h).
+Use the controller shipped with this driver. If your controller used `MonitorPlugIn`, `MonitorPlugOut`, `MonitorModesUpdate`, or the pre-release `IOCTL_CHANGER_IDD_*` requests from `Public.h`, send the profile IOCTLs in `DisplayProfile.h` directly. The sample's `PlugInProfile` creates a profile under `%LOCALAPPDATA%\RustDeskIddApp` when needed and prints its path. `UpdateProfileModes` reads modes from standard input.
+
+The pre-release software-device helpers `IsDeviceCreated` and `DeviceCreate` were removed. For device creation and removal, `DeviceCreateWithLifetime` and `DeviceClose` now take a `SoftwareDevice*` as declared in [IddController.h](RustDeskIddApp/IddController.h).
 
 ## Build and test
 
